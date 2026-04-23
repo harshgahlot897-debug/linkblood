@@ -84,6 +84,9 @@ h1, h2, h3, h4, h5, h6, .heading {
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
 
+/* Hide the injected Emergent badge */
+#emergent-badge { display: none !important; }
+
 @layer base {
     [data-debug-wrapper="true"] {
         display: contents !important;
