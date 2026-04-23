@@ -10,6 +10,13 @@ Build a full-stack mobile-first web app called "BloodLink" — a real-time blood
 - Auth: JWT (bcrypt password hashing), seeded admin
 - Notifications: In-app only (Twilio/FCM deferred for MVP per user defaults)
 
+## Implemented — v1.1 (Feb 2026 · iteration 2)
+- **2dsphere index** on `users.geo` (GeoJSON Point); donor search + SOS matching now use `$nearSphere` with `$maxDistance`
+- **Batched SOS + 5-min auto-escalation**: SOS only notifies top-3 nearest first; `escalation_loop` background task advances cursor every 60s and alerts the next batch when `next_escalation_at` elapses (declined donors skipped)
+- **`/donors` search page** with Map ⇄ List view toggle + localStorage offline fallback cache
+- **PWA**: `manifest.json` + `service-worker.js` (registered in `index.js`); theme-color set to rose
+- Bottom nav updated to 6 items (+ Donors)
+
 ## Implemented — v1 (Feb 2026)
 - Auth: register/login/me, JWT, seeded admin (admin@bloodlink.com / admin123)
 - Profile: update, availability toggle, GPS location update
@@ -23,14 +30,13 @@ Build a full-stack mobile-first web app called "BloodLink" — a real-time blood
 - Mobile-first UI with bottom nav, sticky header, Leaflet map + circle radius, status tracker, SOS pulse animation
 
 ## Tested
-- 45/45 backend pytest ✅  |  Frontend 8/8 smoke checks ✅
+- v1.1: **58/58 backend pytest ✅** (45 regression + 13 new geospatial/escalation). Frontend routes wired; `/manifest.json` + `/service-worker.js` reachable.
+- v1: 45/45 backend pytest ✅  |  Frontend 8/8 smoke checks ✅
 
 ## Next / Backlog
-- P1: Auto-escalate to next donor after 5-min silence (background task / periodic job)
-- P1: Donor list view toggle (Map/List) on search results page (currently donor search endpoint exists; UI list view on search page to add)
-- P1: Twilio SMS OTP + critical-emergency SMS fallback (needs user keys)
-- P1: Firebase Cloud Messaging push (needs user keys)
-- P2: Dark mode toggle, PWA offline fallback (cached nearby donors)
+- P1: Twilio SMS OTP + critical-emergency SMS fallback (needs user keys — phone placeholder provided but SID/Token missing)
+- P1: Firebase Cloud Messaging push (needs user keys — JSON config not provided)
+- P2: Dark mode toggle (deferred by user)
 - P2: Donor stats page, badges (e.g., "5 lives saved")
 - P2: 2dsphere geospatial index + $geoWithin for scale
 - P2: Split server.py into routers/

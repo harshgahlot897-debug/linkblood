@@ -259,19 +259,18 @@ async def escalate_request(r: dict) -> None:
     candidates = r.get("all_candidates", [])
     if cursor_idx >= len(candidates):
         return
-    next_batch = candidates[cursor_idx: cursor_idx + ESCALATION_BATCH_SIZE]
-    new_cursor = cursor_idx + len(next_batch)
+    declined = set(r.get("declined_donors", []))
+    raw_batch = candidates[cursor_idx: cursor_idx + ESCALATION_BATCH_SIZE]
+    next_batch = [d for d in raw_batch if d not in declined]
+    new_cursor = cursor_idx + len(raw_batch)
     next_at = (datetime.now(timezone.utc) + timedelta(seconds=ESCALATION_INTERVAL_SECONDS)).isoformat()
-    await db.requests.update_one(
-        {"id": r["id"]},
-        {
-            "$addToSet": {"notified_donors": {"$each": next_batch}},
-            "$set": {"escalation_cursor": new_cursor, "next_escalation_at": next_at, "updated_at": now_iso()},
-        },
-    )
+    update = {
+        "$set": {"escalation_cursor": new_cursor, "next_escalation_at": next_at, "updated_at": now_iso()},
+    }
+    if next_batch:
+        update["$addToSet"] = {"notified_donors": {"$each": next_batch}}
+    await db.requests.update_one({"id": r["id"]}, update)
     for did in next_batch:
-        if did in r.get("declined_donors", []):
-            continue
         await push_notification(
             did,
             "sos_alert",
