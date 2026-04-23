@@ -1,0 +1,43 @@
+{
+  "summary": "Full backend + frontend regression for BloodLink MVP. 45/45 backend pytest cases pass across auth, profile, donor search with blood compatibility (O-, A-, A+ combos + self-exclusion), SOS creation with donor notification fan-out, accept/decline, status transitions, last_donated auto-update on completion, chat privacy (matched-only 403), notifications, rate limit 3/hr -> 429, admin RBAC (403 for non-admin), and WebSocket real-time notification delivery on SOS. Frontend critical paths (login, admin routing, dashboard SOS+availability+SOS form, admin dashboard, register page) all load and render correctly.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin Dashboard", "issues": ["Blood-group grid order (B+, B-, O-, O+, AB+, A-, AB-, A+) is not deterministic/alphabetical — relies on Python set ordering from BLOOD_GROUPS; consider returning an ordered list or sorting on frontend for consistency across renders"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Make /api/admin/stats.by_blood_group return an ordered dict so UI ordering is stable.",
+    "(Optional) The frontend useWebSocket hook logs 'WebSocket is closed before connection is established' warnings on route changes/unmount. Consider debouncing the reconnect or guarding the cleanup to avoid the console noise (no functional impact; WS delivers notifications correctly — verified in backend test).",
+    "(Optional) /api/requests/incoming hides exact location for non-matched donors but still returns hospital/city/urgency — ensure PM-intent; currently acceptable."
+  ],
+  "critical_code_review_comments": [
+    "server.py: mixing deprecated @app.on_event('startup'/'shutdown') with FastAPI 0.95+ — migrate to lifespan context manager eventually (non-blocking).",
+    "server.py: push_notification inserts notification doc, but {_id} is removed from the WS payload via dict comprehension; good. However doc.copy() before insert_one is still mutated by motor adding _id — current exclusion handles it; acceptable.",
+    "server.py: PUT /api/requests/{rid}/status accepts a raw Dict[str,str] instead of a Pydantic model — low-risk but loses validation on extra fields.",
+    "server.py: /api/users/donors/search loads up to 1000 users and filters in Python; fine for MVP but should use $geoWithin with 2dsphere index at scale.",
+    "server.py: COMPATIBILITY uses Python sets so the iteration order of by_blood_group admin stats is non-deterministic.",
+    "server.py line ~450: single server.py is ~715 lines — within limits but approaching the 700-line split threshold; consider splitting into routers/ (auth, users, requests, admin, ws).",
+    "Frontend: dashboard fetchStats silently swallows errors (empty catch) — no user feedback on network failures."
+  ],
+  "updated_files": [
+    "/app/backend/tests/__init__.py",
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "100% (45/45)", "frontend": "100% (8/8 checks)"},
+  "test_credentials": "admin@bloodlink.com / admin123 (seeded). Test donors/recipients created dynamically with TEST_ prefix in each pytest run.",
+  "seed_data_creation": "Each pytest run creates 3+ TEST_ prefixed users (donor O-, donor A+, recipient A+, plus 1 WS recipient) and ~4 SOS requests. Not auto-cleaned — consider a teardown if DB growth is a concern.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "backend_test.py is the authoritative regression suite (pytest). It is idempotent: every run uses a fresh uuid4 SUFFIX so emails don't collide. WebSocket test uses the `websockets` package (already installed). Backend lowercases emails on register/login — remember to compare case-insensitively. Frontend WS warnings on navigation are cosmetic; backend-side delivery is verified.",
+  "rca of the issue": "No production bugs found. Only self-introduced test bug: initial test used 'TEST_...' email but backend lowercases emails, so comparison failed. Fixed by case-insensitive email assertion."
+}
