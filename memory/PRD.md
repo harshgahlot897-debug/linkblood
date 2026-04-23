@@ -10,6 +10,11 @@ Build a full-stack mobile-first web app called "BloodLink" — a real-time blood
 - Auth: JWT (bcrypt password hashing), seeded admin
 - Notifications: In-app only (Twilio/FCM deferred for MVP per user defaults)
 
+## Implemented — v1.2 (Feb 2026 · iteration 3)
+- **Laptop GPS fix**: `useGeolocation` now tries high-accuracy first (6s timeout for laptops without GPS) → falls back to low-accuracy/WiFi (15s, stale allowed) → surfaces friendly error messages (permission/unavailable/timeout).
+- **Manual location dialog** (shadcn Dialog): 8 Indian-metro quick-pick presets + free-form lat/lng entry; wired into Dashboard, SOS form, and /donors page.
+- Dashboard: "Detect GPS" + "Set manually" buttons side-by-side.
+
 ## Implemented — v1.1 (Feb 2026 · iteration 2)
 - **2dsphere index** on `users.geo` (GeoJSON Point); donor search + SOS matching now use `$nearSphere` with `$maxDistance`
 - **Batched SOS + 5-min auto-escalation**: SOS only notifies top-3 nearest first; `escalation_loop` background task advances cursor every 60s and alerts the next batch when `next_escalation_at` elapses (declined donors skipped)

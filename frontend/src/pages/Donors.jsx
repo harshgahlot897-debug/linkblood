@@ -10,12 +10,13 @@ import { useGeolocation } from "../hooks/useGeolocation";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import { Badge } from "../components/ui/badge";
+import ManualLocationDialog from "../components/ManualLocationDialog";
 
 const CACHE_KEY = "bloodlink_last_donor_search";
 
 export default function Donors() {
   const { user } = useAuth();
-  const { coords, request: requestLoc, loading: locLoading } = useGeolocation();
+  const { coords, request: requestLoc, loading: locLoading, setManual } = useGeolocation();
   const [bloodGroup, setBloodGroup] = useState(user?.blood_group || "O+");
   const [radius, setRadius] = useState(10);
   const [results, setResults] = useState([]);
@@ -23,12 +24,15 @@ export default function Donors() {
   const [view, setView] = useState("map");
   const [center, setCenter] = useState(null);
   const [offline, setOffline] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualErr, setManualErr] = useState("");
 
   const search = async () => {
     let loc = coords || user?.location;
     if (!loc) {
-      try { loc = await requestLoc(); } catch {
-        toast.error("Location required to search donors");
+      try { loc = await requestLoc(); } catch (err) {
+        setManualErr(err.message || "Location required to search donors");
+        setManualOpen(true);
         return;
       }
     }
@@ -98,9 +102,18 @@ export default function Donors() {
               {(coords || user?.location) ? `${(coords || user.location).lat.toFixed(4)}, ${(coords || user.location).lng.toFixed(4)}` : "Not detected"}
             </p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={requestLoc} disabled={locLoading} data-testid="donors-detect-location-btn">
-            {locLoading ? "..." : "Detect"}
-          </Button>
+          <div className="flex flex-col gap-1">
+            <Button type="button" variant="outline" size="sm" onClick={async () => {
+              try { await requestLoc(); } catch (err) {
+                setManualErr(err.message || "Could not detect location"); setManualOpen(true);
+              }
+            }} disabled={locLoading} data-testid="donors-detect-location-btn">
+              {locLoading ? "..." : "Detect"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={()=>{ setManualErr(""); setManualOpen(true); }} data-testid="donors-manual-location-btn">
+              Manual
+            </Button>
+          </div>
         </div>
         <Button onClick={search} disabled={searching} className="h-12 bg-rose-600 hover:bg-rose-700 font-semibold" data-testid="donors-search-btn">
           <Search size={18} className="mr-2" /> {searching ? "Searching..." : "Search donors"}
@@ -160,6 +173,13 @@ export default function Donors() {
           )}
         </>
       )}
+
+      <ManualLocationDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        onPick={(loc)=>{ setManual(loc.lat, loc.lng); toast.success("Location set"); }}
+        errorMsg={manualErr}
+      />
     </div>
   );
 }

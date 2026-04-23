@@ -7,11 +7,14 @@ import { api } from "../lib/api";
 import { toast } from "sonner";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { Button } from "../components/ui/button";
+import ManualLocationDialog from "../components/ManualLocationDialog";
 
 export default function Dashboard() {
   const { user, refreshUser } = useAuth();
   const { coords, request: requestLoc, loading: locLoading } = useGeolocation();
   const [stats, setStats] = useState({ active: 0, completed: 0 });
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualErr, setManualErr] = useState("");
 
   const fetchStats = async () => {
     try {
@@ -29,8 +32,9 @@ export default function Dashboard() {
     try {
       let loc = coords || user.location;
       if (val && !loc) {
-        try { loc = await requestLoc(); } catch {
-          toast.error("Location needed to be available. Allow GPS or set city in profile.");
+        try { loc = await requestLoc(); } catch (err) {
+          setManualErr(err.message || "GPS unavailable on this device");
+          setManualOpen(true);
           return;
         }
       }
@@ -51,8 +55,19 @@ export default function Dashboard() {
       await api.put("/users/me/location", { lat: loc.lat, lng: loc.lng });
       await refreshUser();
       toast.success("Location updated");
-    } catch {
-      toast.error("Could not get location");
+    } catch (err) {
+      setManualErr(err.message || "Could not detect location");
+      setManualOpen(true);
+    }
+  };
+
+  const saveManualLocation = async (loc) => {
+    try {
+      await api.put("/users/me/location", { lat: loc.lat, lng: loc.lng });
+      await refreshUser();
+      toast.success("Location saved");
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to save location");
     }
   };
 
@@ -136,9 +151,14 @@ export default function Dashboard() {
               {user?.location ? `${user.location.lat.toFixed(4)}, ${user.location.lng.toFixed(4)}` : "Not set"}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={updateLocation} disabled={locLoading} data-testid="update-location-btn">
-            {locLoading ? "Getting..." : "Update"}
-          </Button>
+          <div className="flex flex-col gap-1">
+            <Button variant="outline" size="sm" onClick={updateLocation} disabled={locLoading} data-testid="update-location-btn">
+              {locLoading ? "Getting..." : "Detect GPS"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={()=>{ setManualErr(""); setManualOpen(true); }} data-testid="manual-location-btn">
+              Set manually
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -157,6 +177,13 @@ export default function Dashboard() {
           <span className="text-rose-400">→</span>
         </div>
       </Link>
+
+      <ManualLocationDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        onPick={saveManualLocation}
+        errorMsg={manualErr}
+      />
     </div>
   );
 }

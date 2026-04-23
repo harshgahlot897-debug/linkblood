@@ -11,11 +11,12 @@ import { toast } from "sonner";
 import { useGeolocation } from "../hooks/useGeolocation";
 import BloodGroupSelect from "../components/BloodGroupSelect";
 import { useAuth } from "../context/AuthContext";
+import ManualLocationDialog from "../components/ManualLocationDialog";
 
 export default function SOSForm() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { coords, request: requestLoc, loading: locLoading } = useGeolocation();
+  const { coords, request: requestLoc, loading: locLoading, setManual } = useGeolocation();
   const [form, setForm] = useState({
     blood_group: user?.blood_group || "O+",
     urgency: "critical",
@@ -24,6 +25,8 @@ export default function SOSForm() {
     radius_km: 10,
   });
   const [submitting, setSubmitting] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualErr, setManualErr] = useState("");
 
   const currentCoords = coords || user?.location;
 
@@ -33,8 +36,9 @@ export default function SOSForm() {
     e.preventDefault();
     let loc = currentCoords;
     if (!loc) {
-      try { loc = await requestLoc(); } catch {
-        toast.error("Location required to send SOS");
+      try { loc = await requestLoc(); } catch (err) {
+        setManualErr(err.message || "Location required to send SOS");
+        setManualOpen(true);
         return;
       }
     }
@@ -53,6 +57,16 @@ export default function SOSForm() {
       setSubmitting(false);
     }
   };
+
+  const detect = async () => {
+    try { await requestLoc(); }
+    catch (err) {
+      setManualErr(err.message || "Could not detect location");
+      setManualOpen(true);
+    }
+  };
+
+  const pickManual = (loc) => { setManual(loc.lat, loc.lng); toast.success("Location set"); };
 
   return (
     <div className="max-w-2xl mx-auto animate-slide-up" data-testid="sos-page">
@@ -123,9 +137,14 @@ export default function SOSForm() {
               {currentCoords ? `${currentCoords.lat.toFixed(4)}, ${currentCoords.lng.toFixed(4)}` : "Not detected"}
             </p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={requestLoc} disabled={locLoading} data-testid="sos-get-location-btn">
-            {locLoading ? "..." : "Detect"}
-          </Button>
+          <div className="flex flex-col gap-1">
+            <Button type="button" variant="outline" size="sm" onClick={detect} disabled={locLoading} data-testid="sos-get-location-btn">
+              {locLoading ? "..." : "Detect"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={()=>{ setManualErr(""); setManualOpen(true); }} data-testid="sos-manual-location-btn">
+              Manual
+            </Button>
+          </div>
         </div>
 
         <Button type="submit" disabled={submitting} className="h-14 bg-rose-600 hover:bg-rose-700 text-base font-bold" data-testid="sos-submit-btn">
@@ -133,6 +152,13 @@ export default function SOSForm() {
           {submitting ? "Sending SOS..." : "Send SOS Alert"}
         </Button>
       </form>
+
+      <ManualLocationDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        onPick={pickManual}
+        errorMsg={manualErr}
+      />
     </div>
   );
 }
