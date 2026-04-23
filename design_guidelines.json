@@ -1,0 +1,145 @@
+{
+  "theme": "LIGHT",
+  "archetype": "4 (Swiss & High-Contrast)",
+  "rationale": "BloodLink is an emergency medical application requiring absolute clarity, high contrast, and function-first design. The Swiss High-Contrast archetype ensures critical information and life-saving actions (like the SOS button) are instantly recognizable without visual clutter. The light theme provides maximum legibility in outdoor and varied lighting conditions common in emergencies.",
+  "colors": {
+    "background": {
+      "default": "#FFFFFF",
+      "muted": "#F1F5F9",
+      "card": "#FFFFFF",
+      "overlay": "rgba(255, 255, 255, 0.7)"
+    },
+    "foreground": {
+      "default": "#0F172A",
+      "muted": "#64748B",
+      "inverse": "#FFFFFF"
+    },
+    "primary": {
+      "default": "#E11D48",
+      "hover": "#BE123C",
+      "foreground": "#FFFFFF"
+    },
+    "secondary": {
+      "default": "#0F172A",
+      "hover": "#1E293B",
+      "foreground": "#FFFFFF"
+    },
+    "urgency": {
+      "critical": "#DC2626",
+      "urgent": "#F59E0B",
+      "normal": "#2563EB",
+      "success": "#16A34A"
+    },
+    "borders": {
+      "default": "#E2E8F0",
+      "focus": "#E11D48"
+    }
+  },
+  "typography": {
+    "headings": {
+      "fontFamily": "'Work Sans', sans-serif",
+      "weights": ["300", "500", "700", "900"],
+      "tracking": "tracking-tight"
+    },
+    "body": {
+      "fontFamily": "'IBM Plex Sans', sans-serif",
+      "weights": ["400", "500", "600"],
+      "tracking": "tracking-normal"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl font-black tracking-tighter leading-tight",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight leading-snug",
+      "h3": "text-xl sm:text-2xl font-semibold tracking-tight leading-snug",
+      "h4": "text-lg sm:text-xl font-medium tracking-tight",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm uppercase tracking-[0.2em] font-semibold"
+    }
+  },
+  "layout": {
+    "spacing": {
+      "container_padding": "p-6 md:p-8",
+      "section_gap": "gap-8 md:gap-12",
+      "widget_gap": "gap-4 md:gap-6"
+    },
+    "grid_system": {
+      "mobile": "grid-cols-1 gap-6",
+      "dashboard": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6",
+      "bento": "grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-6"
+    },
+    "surfaces": {
+      "header": "backdrop-blur-xl bg-white/70 border-b border-slate-200 z-50 sticky top-0",
+      "cards": "bg-white border border-slate-200 rounded-lg shadow-sm hover:shadow-md transition-shadow",
+      "emergency_card": "bg-red-50 border-2 border-red-500 rounded-lg shadow-sm",
+      "modal": "backdrop-blur-2xl bg-white/80 border border-slate-200 shadow-[0_8px_32px_rgba(0,0,0,0.12)]"
+    }
+  },
+  "components": {
+    "emergency_sos_button": {
+      "style": "h-32 w-32 rounded-full bg-red-600 text-white font-black text-2xl shadow-[0_0_40px_rgba(225,29,72,0.5)] flex items-center justify-center active:scale-95 transition-all mx-auto animate-pulse-slow border-4 border-red-200",
+      "usage": "Must be the most prominent element on the donor dashboard."
+    },
+    "blood_group_selector": {
+      "style": "grid grid-cols-4 gap-2",
+      "item_style": "flex items-center justify-center p-3 border-2 rounded-md text-lg font-bold cursor-pointer transition-colors aria-selected:bg-red-600 aria-selected:text-white aria-selected:border-red-600 border-slate-200 text-slate-700 hover:border-red-400"
+    },
+    "donor_pins_map": {
+      "style": "w-full h-[50vh] min-h-[300px] rounded-lg border border-slate-200 overflow-hidden relative",
+      "pin_critical": "text-red-600 drop-shadow-md",
+      "pin_available": "text-green-600 drop-shadow-md"
+    },
+    "status_tracker": {
+      "style": "flex flex-col space-y-4 border-l-2 border-slate-200 ml-4 pl-6 relative",
+      "step_active": "text-slate-900 font-bold before:content-[''] before:absolute before:w-4 before:h-4 before:bg-red-600 before:rounded-full before:-left-[25px] before:top-1 before:ring-4 before:ring-white",
+      "step_completed": "text-slate-500 before:content-[''] before:absolute before:w-4 before:h-4 before:bg-green-500 before:rounded-full before:-left-[25px] before:top-1",
+      "step_pending": "text-slate-400 before:content-[''] before:absolute before:w-4 before:h-4 before:bg-slate-200 before:rounded-full before:-left-[25px] before:top-1"
+    },
+    "forms_and_inputs": {
+      "strategy": "Use customized Shadcn UI components. Never use native raw inputs. Ensure large touch targets (min h-12) for mobile accessibility.",
+      "input_style": "h-12 border-slate-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 text-base"
+    }
+  },
+  "motion": {
+    "hover": "transition-all duration-200 ease-in-out",
+    "emergency_pulse": "animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite]",
+    "page_transition": "animate-in fade-in slide-in-from-bottom-4 duration-300",
+    "tap_state": "active:scale-[0.98]"
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "style": "weight='bold' or weight='duotone' for standard UI, weight='fill' for active states and critical alerts",
+    "installation": "yarn add @phosphor-icons/react"
+  },
+  "media": {
+    "images": [
+      {
+        "url": "https://images.unsplash.com/photo-1615461066841-6116e61058f4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MjJ8MHwxfHNlYXJjaHwzfHxibG9vZCUyMGRvbmF0aW9uJTIwaG9zcGl0YWx8ZW58MHx8fHwxNzc2OTY4OTE0fDA&ixlib=rb-4.1.0&q=85",
+        "category": "hero_background",
+        "description": "Clean hospital setting, good for auth screen or landing page background. Apply white/70 overlay to ensure text readability."
+      },
+      {
+        "url": "https://images.pexels.com/photos/18523230/pexels-photo-18523230.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "donor_showcase",
+        "description": "Person donating blood in a sunlit hospital room. Use in profile empty states or educational sections."
+      },
+      {
+        "url": "https://images.pexels.com/photos/8460125/pexels-photo-8460125.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "medical_trust",
+        "description": "Doctor checking patient in clinical setting. Use for 'About' or 'Verification' pages."
+      }
+    ]
+  },
+  "accessibility": {
+    "contrast": "Ensure 4.5:1 minimum contrast. Text over red backgrounds MUST be pure white.",
+    "touch_targets": "All tappable areas must be at least 48x48px (Tailwind h-12 w-12).",
+    "testing_attributes": "All interactive elements must have a data-testid attribute (e.g., data-testid='sos-emergency-button', data-testid='blood-group-selector')."
+  },
+  "instructions_to_main_agent": [
+    "Build a mobile-first responsive app. All desktop views should gracefully expand but core UX must be optimized for mobile touch.",
+    "Prioritize the Red SOS button on the home screen; it should immediately draw the eye.",
+    "Implement Leaflet for map integration, use the provided pin colors based on donor availability.",
+    "Use Phosphor Icons for all icons.",
+    "Shadcn components must be used for logic but restyled to match the Swiss Brutalist/High-Contrast theme (remove rounded corners, use stark borders).",
+    "Always provide immediate visual feedback (toast notifications using Sonner) for critical actions like Accepting/Declining requests.",
+    "Ensure the tracker component is visually clear and steps are prominently indicated."
+  ]
+}
