@@ -248,9 +248,59 @@ async def push_notification(user_id: str, ntype: str, message: str, request_id: 
     await manager.send_to_user(user_id, {"event": "notification", "data": {k: v for k, v in doc.items() if k != "_id"}})
 
 
-# =============== Startup: seed admin ===============
+# =============== Escalation ===============
+ESCALATION_BATCH_SIZE = 3
+ESCALATION_INTERVAL_SECONDS = 300  # 5 minutes
+
+
+async def escalate_request(r: dict) -> None:
+    """Notify the next batch of candidates for a still-open request."""
+    cursor_idx = r.get("escalation_cursor", 0)
+    candidates = r.get("all_candidates", [])
+    if cursor_idx >= len(candidates):
+        return
+    next_batch = candidates[cursor_idx: cursor_idx + ESCALATION_BATCH_SIZE]
+    new_cursor = cursor_idx + len(next_batch)
+    next_at = (datetime.now(timezone.utc) + timedelta(seconds=ESCALATION_INTERVAL_SECONDS)).isoformat()
+    await db.requests.update_one(
+        {"id": r["id"]},
+        {
+            "$addToSet": {"notified_donors": {"$each": next_batch}},
+            "$set": {"escalation_cursor": new_cursor, "next_escalation_at": next_at, "updated_at": now_iso()},
+        },
+    )
+    for did in next_batch:
+        if did in r.get("declined_donors", []):
+            continue
+        await push_notification(
+            did,
+            "sos_alert",
+            f"SOS escalation: {r['urgency'].upper()} need {r['blood_group']} blood",
+            r["id"],
+        )
+
+
+async def escalation_loop():
+    """Background loop: every 60s advance escalation on open requests."""
+    await asyncio.sleep(5)
+    while True:
+        try:
+            now_str = datetime.now(timezone.utc).isoformat()
+            cursor = db.requests.find({
+                "status": "requested",
+                "matched_donor_id": None,
+                "next_escalation_at": {"$ne": None, "$lte": now_str},
+            }, {"_id": 0})
+            async for r in cursor:
+                await escalate_request(r)
+        except Exception as e:
+            logger.error(f"escalation_loop error: {e}")
+        await asyncio.sleep(60)
+
+
+# =============== Startup: seed admin + indexes + escalation ===============
 @app.on_event("startup")
-async def seed_admin():
+async def startup_tasks():
     existing = await db.users.find_one({"email": "admin@bloodlink.com"})
     if not existing:
         admin = {
@@ -263,6 +313,7 @@ async def seed_admin():
             "role": "both",
             "city": "HQ",
             "location": None,
+            "geo": None,
             "is_available": False,
             "last_donated": None,
             "is_admin": True,
@@ -270,6 +321,24 @@ async def seed_admin():
         }
         await db.users.insert_one(admin.copy())
         logger.info("Seeded admin user: admin@bloodlink.com / admin123")
+
+    # 2dsphere index for geospatial queries
+    try:
+        # Backfill: ensure existing users with location have geo field
+        async for u in db.users.find({"location": {"$ne": None}, "$or": [{"geo": None}, {"geo": {"$exists": False}}]}, {"_id": 0}):
+            loc = u.get("location") or {}
+            if "lat" in loc and "lng" in loc:
+                await db.users.update_one(
+                    {"id": u["id"]},
+                    {"$set": {"geo": {"type": "Point", "coordinates": [loc["lng"], loc["lat"]]}}},
+                )
+        await db.users.create_index([("geo", "2dsphere")])
+        logger.info("Ensured 2dsphere index on users.geo")
+    except Exception as e:
+        logger.warning(f"Could not create 2dsphere index: {e}")
+
+    # Kick off escalation background task
+    asyncio.create_task(escalation_loop())
 
 
 # =============== Auth ===============
@@ -295,6 +364,7 @@ async def register(body: RegisterIn):
         "role": body.role,
         "city": body.city,
         "location": None,
+        "geo": None,
         "is_available": False,
         "last_donated": None,
         "is_admin": False,
@@ -342,7 +412,13 @@ async def toggle_availability(body: AvailabilityIn, user: dict = Depends(get_cur
 
 @api_router.put("/users/me/location")
 async def update_location(body: LocationIn, user: dict = Depends(get_current_user)):
-    await db.users.update_one({"id": user["id"]}, {"$set": {"location": {"lat": body.lat, "lng": body.lng}}})
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {
+            "location": {"lat": body.lat, "lng": body.lng},
+            "geo": {"type": "Point", "coordinates": [body.lng, body.lat]},
+        }},
+    )
     u = await db.users.find_one({"id": user["id"]}, {"_id": 0})
     return user_to_out(u)
 
@@ -358,33 +434,35 @@ async def search_donors(
     if blood_group not in BLOOD_GROUPS:
         raise HTTPException(400, "Invalid blood group")
     compat = COMPATIBILITY.get(blood_group, set())
-    cursor = db.users.find(
-        {
-            "is_available": True,
-            "blood_group": {"$in": list(compat)},
-            "location": {"$ne": None},
-            "id": {"$ne": user["id"]},
+    # Use 2dsphere $nearSphere for efficient geo lookup (results are already sorted by distance)
+    query = {
+        "is_available": True,
+        "blood_group": {"$in": list(compat)},
+        "id": {"$ne": user["id"]},
+        "geo": {
+            "$nearSphere": {
+                "$geometry": {"type": "Point", "coordinates": [lng, lat]},
+                "$maxDistance": radius_km * 1000,  # meters
+            }
         },
-        {"_id": 0, "password_hash": 0},
-    )
+    }
+    cursor = db.users.find(query, {"_id": 0, "password_hash": 0})
     donors = await cursor.to_list(1000)
     result = []
     for d in donors:
         loc = d.get("location") or {}
-        if "lat" not in loc or "lng" not in loc:
+        if "lat" not in loc:
             continue
         dist = haversine_km(lat, lng, loc["lat"], loc["lng"])
-        if dist <= radius_km:
-            result.append({
-                "id": d["id"],
-                "name": d["name"],
-                "blood_group": d["blood_group"],
-                "city": d.get("city", ""),
-                "distance_km": round(dist, 2),
-                "last_donated": d.get("last_donated"),
-                "location": loc,
-            })
-    result.sort(key=lambda x: x["distance_km"])
+        result.append({
+            "id": d["id"],
+            "name": d["name"],
+            "blood_group": d["blood_group"],
+            "city": d.get("city", ""),
+            "distance_km": round(dist, 2),
+            "last_donated": d.get("last_donated"),
+            "location": loc,
+        })
     return result
 
 
@@ -426,33 +504,38 @@ async def create_request(body: RequestCreateIn, user: dict = Depends(get_current
         "updated_at": now_iso(),
     }
 
-    # Find compatible, available donors within radius
+    # Find compatible, available donors within radius (sorted by distance via 2dsphere)
     compat = COMPATIBILITY.get(body.blood_group, set())
     cursor = db.users.find(
         {
             "is_available": True,
             "blood_group": {"$in": list(compat)},
-            "location": {"$ne": None},
             "id": {"$ne": user["id"]},
+            "geo": {
+                "$nearSphere": {
+                    "$geometry": {"type": "Point", "coordinates": [body.lng, body.lat]},
+                    "$maxDistance": body.radius_km * 1000,
+                }
+            },
         },
         {"_id": 0, "password_hash": 0},
     )
     donors = await cursor.to_list(1000)
-    matched = []
-    for d in donors:
-        loc = d.get("location") or {}
-        if "lat" not in loc:
-            continue
-        dist = haversine_km(body.lat, body.lng, loc["lat"], loc["lng"])
-        if dist <= body.radius_km:
-            matched.append((dist, d))
-    matched.sort(key=lambda x: x[0])
-    doc["notified_donors"] = [d["id"] for _, d in matched]
+    all_candidates = [d["id"] for d in donors]
+    first_batch = all_candidates[:ESCALATION_BATCH_SIZE]
+    doc["all_candidates"] = all_candidates
+    doc["notified_donors"] = first_batch
+    doc["escalation_cursor"] = len(first_batch)
+    doc["next_escalation_at"] = (
+        datetime.now(timezone.utc) + timedelta(seconds=ESCALATION_INTERVAL_SECONDS)
+    ).isoformat() if len(all_candidates) > len(first_batch) else None
 
     await db.requests.insert_one(doc.copy())
 
-    # Notify all matched donors
-    for dist, d in matched:
+    # Notify first batch
+    for d in donors[:ESCALATION_BATCH_SIZE]:
+        loc = d.get("location") or {}
+        dist = haversine_km(body.lat, body.lng, loc.get("lat", 0), loc.get("lng", 0))
         await push_notification(
             d["id"],
             "sos_alert",

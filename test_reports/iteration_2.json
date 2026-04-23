@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration-2 regression + new-feature testing for BloodLink. All 58 backend pytest cases pass (45 original regression + 13 new tests for 2dsphere $nearSphere, SOS batching, escalation loop, PWA assets). Found and fixed ONE CRITICAL backend bug (see rca). Frontend /donors page + 6-item bottom nav present in code; PWA manifest.json (200) and service-worker.js (200) are reachable via the public URL. Full interactive UI testing was blocked by the Emergent preview 'Wake up servers' landing screen, but manifest/SW + route/nav code are verified.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_escalation.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Already fixed by testing agent) PUT /api/users/me/location was only writing `location` — it was NOT writing the `geo` GeoJSON field. This broke the $nearSphere query for every newly-registered user. Fixed in /app/backend/server.py by updating update_location() to write both fields atomically. Main agent should review the fix for alignment with the intended contract.",
+    "(Optional) Consider an admin/test endpoint or a unit-level import test that asserts `geo` is always written alongside `location` to prevent regressions.",
+    "(Optional) escalate_request uses `declined_donors` to skip notifying but still adds them to `notified_donors` via $addToSet — minor: declined donor could be re-added to notified_donors list (they just won't receive the push). Consider filtering declined out before $addToSet.",
+    "(Optional) The escalation loop polls every 60s; long-running requests with many candidates could hammer push_notification — consider exponential back-off or batch-level rate-limit.",
+    "(Optional) Frontend /public/index.html has <link rel=\"manifest\" />, but the Emergent hosted HTML strips it. manifest.json is still served 200. Low-priority hosting quirk."
+  ],
+  "critical_code_review_comments": [
+    "server.py update_location() missed writing the `geo` GeoJSON field — CRITICAL for 2dsphere $nearSphere. Fixed during this run.",
+    "server.py still uses deprecated @app.on_event('startup'/'shutdown') — migrate to lifespan.",
+    "server.py startup backfills geo for existing users but there is no idempotency guarantee for ensuring `geo.coordinates = [lng, lat]` order (currently correct).",
+    "server.py escalate_request: `$addToSet` with `declined_donors` ignored — declined donors could re-appear in notified_donors list (not notified, just listed).",
+    "server.py is now 800+ lines; split into routers/ soon.",
+    "Frontend Donors.jsx: offline fallback uses localStorage only when API fetch throws — doesn't respect HTTP 5xx; consider also falling back on non-2xx.",
+    "Frontend service-worker.js caches `/` as offline fallback but never pre-caches the JS bundle or CSS; real offline nav may render unstyled shell."
+  ],
+  "updated_files": [
+    "/app/backend/server.py (added geo write to PUT /users/me/location)",
+    "/app/backend/tests/backend_test.py (updated test_create_sos for iter-2 batching semantics + unique coords; restore donor location for downstream WS test)",
+    "/app/backend/tests/test_escalation.py (new file — 13 tests)"
+  ],
+  "success_rate": {"backend": "100% (58/58)", "frontend": "Partially verified — /manifest.json 200, /service-worker.js 200; /donors route wired in App.js with 6-item nav in Layout.jsx. Interactive UI test blocked by Emergent preview wake-up page."},
+  "test_credentials": "admin@bloodlink.com / admin123 (seeded).",
+  "seed_data_creation": "Per-run: ~3 TEST_ users in backend_test.py, ~6 TEST_ users in test_escalation.py module fixture, ~5 SOS requests. Unique suffixes prevent collisions. Not auto-cleaned.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "(1) backend_test.py uses random coords for test_create_sos to avoid accumulated test data polluting $nearSphere — this is by design; don't revert. (2) test_escalation.py imports server.py directly to call escalate_request() in-process, avoiding a 60s wait — requires /app/backend in sys.path. (3) Emergent preview at bloodconnect-2.preview.emergentagent.com shows a 'Wake up servers' landing page before the actual React app; agent must click wake-up first, then navigate to /login, to do full UI playwright testing. (4) The fix for update_location now writes both `location` and `geo`; any future geo-related work should follow the same pattern.",
+  "rca of the issue": "CRITICAL ROOT CAUSE FOUND AND FIXED — PUT /api/users/me/location was only persisting the `location` key (legacy {lat,lng} shape) but NOT writing the new `geo` GeoJSON Point. Because the search_donors endpoint and create_request both switched to MongoDB $nearSphere on the 2dsphere-indexed `geo` field, every donor who registered after the iter-2 deploy had `geo: null` and was therefore invisible to the new geo query. Symptom: donor search returned 0 donors, SOS didn't notify anyone, escalation had no candidates to escalate — i.e. ALL iter-2 features silently failed for new users. Old users with `location` were backfilled on startup via the 2dsphere-index creation loop, so the bug only hit fresh registrants (exactly the test scenario). Fix: update_location now writes BOTH `location: {lat,lng}` AND `geo: {type: 'Point', coordinates: [lng, lat]}` atomically in a single $set. Reproduction: register a new donor -> toggle availability true -> set location -> search_donors returns []. After fix: donor appears in search results sorted by distance."
+}

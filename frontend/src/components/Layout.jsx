@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Droplet, Bell, Home, Siren, History, User, LogOut, Shield, Inbox } from "lucide-react";
+import { Droplet, Bell, Home, Siren, History, User, LogOut, Shield, Inbox, Search } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
@@ -46,6 +46,7 @@ export default function Layout({ children }) {
   const navItems = [
     { to: "/", label: "Home", icon: Home, testid: "nav-home" },
     { to: "/sos", label: "SOS", icon: Siren, testid: "nav-sos" },
+    { to: "/donors", label: "Donors", icon: Search, testid: "nav-donors" },
     { to: "/incoming", label: "Alerts", icon: Inbox, testid: "nav-incoming" },
     { to: "/history", label: "History", icon: History, testid: "nav-history" },
     { to: "/profile", label: "Profile", icon: User, testid: "nav-profile" },
@@ -92,7 +93,7 @@ export default function Layout({ children }) {
 
       {/* Bottom nav (mobile) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 z-40">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {navItems.map((it) => {
             const Icon = it.icon;
             const active = location.pathname === it.to;
@@ -104,7 +105,7 @@ export default function Layout({ children }) {
                 className={`flex flex-col items-center justify-center py-2 ${active ? "text-rose-600" : "text-slate-600"}`}
               >
                 <Icon size={20} />
-                <span className="text-[11px] mt-0.5 font-medium">{it.label}</span>
+                <span className="text-[10px] mt-0.5 font-medium">{it.label}</span>
               </Link>
             );
           })}

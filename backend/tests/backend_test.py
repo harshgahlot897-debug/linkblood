@@ -217,17 +217,35 @@ class TestDonorSearch:
 # =============== SOS Requests ===============
 class TestRequests:
     def test_create_sos(self, session):
+        # Use a random coordinate so no accumulated test users pollute $nearSphere.
+        import random
+        unique_lat = random.uniform(-60.0, 60.0)
+        unique_lng = random.uniform(-150.0, 150.0)
+        session.put(f"{API}/users/me/location",
+                    json={"lat": unique_lat, "lng": unique_lng}, headers=h(pytest.donor_token))
+        session.put(f"{API}/users/me/location",
+                    json={"lat": unique_lat + 0.001, "lng": unique_lng + 0.001},
+                    headers=h(pytest.donor2_token))
         r = session.post(f"{API}/requests", json={
             "blood_group": "A+", "urgency": "critical",
             "hospital": "AIIMS", "notes": "Accident",
-            "radius_km": 50, "lat": LAT, "lng": LNG,
+            "radius_km": 50, "lat": unique_lat, "lng": unique_lng,
         }, headers=h(pytest.recipient_token))
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["status"] == "requested"
+        # Iter-2: batching limits notified_donors to first 3 closest
+        assert len(d["notified_donors"]) <= 3
         assert pytest.donor_id in d["notified_donors"]
         assert pytest.donor2_id in d["notified_donors"]
+        assert pytest.donor_id in d["all_candidates"]
+        # New schema fields
+        assert "escalation_cursor" in d
+        assert "all_candidates" in d
         pytest.req_id = d["id"]
+        # Restore donor location to LAT/LNG for downstream tests that expect it
+        session.put(f"{API}/users/me/location", json={"lat": LAT, "lng": LNG},
+                    headers=h(pytest.donor_token))
 
     def test_get_request_as_recipient(self, session):
         r = session.get(f"{API}/requests/{pytest.req_id}", headers=h(pytest.recipient_token))

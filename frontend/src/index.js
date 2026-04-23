@@ -9,3 +9,14 @@ root.render(
     <App />
   </React.StrictMode>,
 );
+
+// Register service worker (production only, falls back gracefully in dev)
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/service-worker.js")
+      .catch(() => {
+        // ignore in dev / unsupported environments
+      });
+  });
+}

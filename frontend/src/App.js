@@ -13,6 +13,7 @@ import History from "./pages/History";
 import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 import Admin from "./pages/Admin";
+import Donors from "./pages/Donors";
 import Layout from "./components/Layout";
 
 const Private = ({ children }) => {
@@ -39,6 +40,7 @@ function App() {
             <Route path="/register" element={<Public><Register /></Public>} />
             <Route path="/" element={<Private><Dashboard /></Private>} />
             <Route path="/sos" element={<Private><SOSForm /></Private>} />
+            <Route path="/donors" element={<Private><Donors /></Private>} />
             <Route path="/requests/:id" element={<Private><RequestDetail /></Private>} />
             <Route path="/incoming" element={<Private><Incoming /></Private>} />
             <Route path="/history" element={<Private><History /></Private>} />
